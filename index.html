@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>GRANDE GRANDE Christmas Raffle 🎄🎉</title>
+    <link rel="stylesheet" href="style.css">
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220%22%20100%22><text y=%22.9em%22 font-size=%2290%22>🎄</text></svg>">
+</head>
+<body>
+    <!-- Ambient Floating Christmas Decorations -->
+    <div class="christmas-decorations" id="christmas-decorations" aria-hidden="true"></div>
+
+    <div class="app-container">
+        <!-- Top Navigation -->
+        <header>
+            <div class="brand">
+                <img src="logo.png" alt="Logo" class="brand-logo-img">
+                <span class="brand-subtitle">🎄 GRANDE GRANDE Christmas Raffle 🎅</span>
+            </div>
+
+            <div class="header-actions">
+                <button id="btn-mute" class="btn-icon active" title="Mute/Unmute sound (M)">🔊</button>
+                <button id="btn-fullscreen" class="btn-icon" title="Fullscreen (F)">⛶</button>
+                <button id="btn-settings" class="btn-icon" title="Raffle Settings (⚙️)">⚙️</button>
+            </div>
+        </header>
+
+        <!-- Main Stage (Big Number, Draw, Winner History) -->
+        <main class="minimal-stage">
+            <!-- Big Number Chamber -->
+            <div class="tumbler-container">
+                <div class="tumbler-chamber">
+                    <div class="chamber-glow-ring"></div>
+                    <div class="roller-wrapper">
+                        <div class="roller-number" id="roller-number">??</div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Suspense / Winner status -->
+            <div class="stage-status" id="stage-status">🎅 Ready to pick a lucky winner! 🎁</div>
+
+            <!-- Draw Trigger Button -->
+            <div class="draw-action-wrapper">
+                <button id="btn-draw" class="btn-draw-main">
+                    <span class="dice-icon">🎁</span>
+                    <span>DRAW WINNER</span>
+                </button>
+                <span class="draw-hint">Press <kbd>Space</kbd> or <kbd>Enter</kbd> to draw</span>
+            </div>
+
+            <!-- Reduced Winner History -->
+            <section class="winner-history-container">
+                <h2 class="winner-history-title">Winner History</h2>
+                <div class="winner-history-list" id="history-list">
+                    <!-- Populated dynamically via JS -->
+                </div>
+            </section>
+        </main>
+    </div>
+
+    <!-- Settings Modal -->
+    <div class="modal-backdrop" id="settings-modal">
+        <div class="modal-card">
+            <div class="modal-header">
+                <h3>⚙️ Raffle Settings</h3>
+                <button class="btn-close-modal" id="btn-close-settings">&times;</button>
+            </div>
+            <div class="modal-body">
+                <!-- Presets -->
+                <div class="preset-section">
+                    <label class="input-label">Quick Pool Presets</label>
+                    <div class="preset-group">
+                        <button type="button" class="btn-preset" data-max="25">1 – 25</button>
+                        <button type="button" class="btn-preset" data-max="30">1 – 30</button>
+                        <button type="button" class="btn-preset active" data-max="50">1 – 50</button>
+                        <button type="button" class="btn-preset" data-max="100">1 – 100</button>
+                    </div>
+                </div>
+
+                <!-- Custom Range -->
+                <div class="range-group">
+                    <div class="form-group">
+                        <label class="input-label" for="input-min">Min Number</label>
+                        <input type="number" id="input-min" class="form-input" min="1" value="1">
+                    </div>
+                    <div class="form-group">
+                        <label class="input-label" for="input-max">Max Number</label>
+                        <input type="number" id="input-max" class="form-input" min="2" max="1000" value="50">
+                    </div>
+                </div>
+
+                <!-- Start New Raffle -->
+                <div style="background: rgba(245, 130, 32, 0.08); border: 1px dashed rgba(245, 130, 32, 0.4); border-radius: var(--radius-sm); padding: 0.95rem; margin-top: 0.5rem;">
+                    <div style="display: flex; align-items: center; justify-content: space-between; gap: 0.75rem;">
+                        <div>
+                            <div style="font-size: 0.85rem; font-weight: 700; color: var(--accent-orange);">Start a New Raffle</div>
+                            <div style="font-size: 0.75rem; color: var(--text-muted);">Clears drawn numbers and resets the pool.</div>
+                        </div>
+                        <button type="button" id="btn-start-new-raffle" class="btn-danger" style="white-space: nowrap; font-size: 0.85rem; padding: 0.55rem 1rem;">
+                            Reset & New Game
+                        </button>
+                    </div>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn-secondary" id="btn-cancel-settings">Cancel</button>
+                <button type="button" class="btn-pill" id="btn-save-settings">Save Changes</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Confirmation Modal -->
+    <div class="modal-backdrop" id="confirm-modal">
+        <div class="modal-card" style="max-width: 420px;">
+            <div class="modal-header">
+                <h3>⚠️ Confirm Action</h3>
+            </div>
+            <div class="modal-body">
+                <p id="confirm-message" style="font-size: 0.95rem; line-height: 1.5; color: var(--text-secondary);"></p>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn-secondary" id="btn-cancel-confirm">Cancel</button>
+                <button type="button" class="btn-danger" id="btn-confirm-action">Yes, Proceed</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Scripts -->
+    <script src="audio_assets.js"></script>
+    <script src="sound.js"></script>
+    <script src="confetti.js"></script>
+    <script src="app.js"></script>
+</body>
+</html>

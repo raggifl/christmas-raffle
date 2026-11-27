@@ -3,187 +3,134 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>LESMUNDUR - Print PDF Proofreader</title>
-    <!-- Google Fonts -->
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Cinzel+Decorative:wght@700&family=Cinzel:wght@700&family=Outfit:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
-    <!-- Main Style -->
-    <link rel="stylesheet" href="/static/style.css">
+    <title>GRANDE GRANDE Christmas Raffle 🎄🎉</title>
+    <link rel="stylesheet" href="style.css">
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220%22%20100%22><text y=%22.9em%22 font-size=%2290%22>🎄</text></svg>">
 </head>
 <body>
+    <!-- Ambient Floating Christmas Decorations -->
+    <div class="christmas-decorations" id="christmas-decorations" aria-hidden="true"></div>
+
     <div class="app-container">
-        <!-- Main Header -->
-        <header class="app-header">
-            <div class="logo-section">
-                <div class="logo-icon"></div>
-                <h1>LESMUNDUR <span>PDF Proofreader</span></h1>
+        <!-- Top Navigation -->
+        <header>
+            <div class="brand">
+                <img src="logo.png" alt="Logo" class="brand-logo-img">
+                <span class="brand-subtitle">🎄 GRANDE GRANDE Christmas Raffle 🎅</span>
             </div>
-            
+
             <div class="header-actions">
-                <div class="control-group">
-                    <label for="lang-select">Language</label>
-                    <select id="lang-select">
-                        <option value="auto">Auto-Detect</option>
-                        <option value="icelandic">Icelandic (Íslenska)</option>
-                        <option value="english">English</option>
-                    </select>
-                </div>
-                
-                <button id="settings-btn" class="icon-btn btn-secondary" title="Open Settings">
-                    <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.1a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg>
-                </button>
+                <button id="btn-mute" class="btn-icon active" title="Mute/Unmute sound (M)">🔊</button>
+                <button id="btn-fullscreen" class="btn-icon" title="Fullscreen (F)">⛶</button>
+                <button id="btn-settings" class="btn-icon" title="Raffle Settings (⚙️)">⚙️</button>
             </div>
         </header>
 
-        <!-- Main Body -->
-        <main class="app-workspace">
-            
-            <!-- Left Panel (Sidebar) -->
-            <aside class="sidebar-panel">
-                <!-- Drop / Upload Area -->
-                <div class="upload-zone" id="drop-zone">
-                    <input type="file" id="file-input" accept=".pdf" class="hidden-input">
-                    <div class="upload-icon">
-                        <svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
-                    </div>
-                    <div class="upload-text">
-                        <p class="primary-text">Drag & drop print PDF</p>
-                        <p class="secondary-text">or click to browse local files</p>
+        <!-- Main Stage (Big Number, Draw, Winner History) -->
+        <main class="minimal-stage">
+            <!-- Big Number Chamber -->
+            <div class="tumbler-container">
+                <div class="tumbler-chamber">
+                    <div class="chamber-glow-ring"></div>
+                    <div class="roller-wrapper">
+                        <div class="roller-number" id="roller-number">??</div>
                     </div>
                 </div>
+            </div>
 
-                <!-- Document Details (Hidden initially) -->
-                <div class="doc-details hidden" id="doc-details">
-                    <div class="doc-info-card">
-                        <div class="doc-title-row">
-                            <span class="file-icon">📄</span>
-                            <span class="file-name" id="doc-filename">document.pdf</span>
-                        </div>
-                        <div class="doc-meta-row">
-                            <span id="doc-page-count">0 pages</span>
-                        </div>
-                    </div>
-                    
-                    <!-- Page Thumbnails List -->
-                    <div class="thumbnails-container">
-                        <h3>Page View</h3>
-                        <div class="thumbnails-list" id="thumbnails-list">
-                            <!-- JS populated -->
-                        </div>
-                    </div>
-                </div>
-            </aside>
+            <!-- Suspense / Winner status -->
+            <div class="stage-status" id="stage-status">🎅 Ready to pick a lucky winner! 🎁</div>
 
-            <!-- Center Panel (Visual PDF Viewer with Highlights) -->
-            <section class="viewer-panel">
-                <div class="viewer-card">
-                    <!-- Page Controls -->
-                    <div class="viewer-toolbar">
-                        <button id="prev-page-btn" class="btn-icon" disabled>
-                            <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg>
-                        </button>
-                        <span class="page-indicator" id="page-num-display">Page 0 / 0</span>
-                        <button id="next-page-btn" class="btn-icon" disabled>
-                            <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg>
-                        </button>
-                        
-                        <div class="divider"></div>
-                        
-                        <!-- Zoom actions (Heuristics info) -->
-                        <div class="zoom-level">DPI: 144 (Print-Ready)</div>
-                    </div>
+            <!-- Draw Trigger Button -->
+            <div class="draw-action-wrapper">
+                <button id="btn-draw" class="btn-draw-main">
+                    <span class="dice-icon">🎁</span>
+                    <span>DRAW WINNER</span>
+                </button>
+                <span class="draw-hint">Press <kbd>Space</kbd> or <kbd>Enter</kbd> to draw</span>
+            </div>
 
-                    <!-- PDF Render Workspace -->
-                    <div class="pdf-container" id="pdf-viewport">
-                        <div class="pdf-wrapper" id="pdf-wrapper">
-                            <!-- Rendered page image goes here -->
-                            <img id="pdf-image" class="pdf-page-image" src="" alt="PDF page preview">
-                            <!-- Overlay highlights go here -->
-                            <div class="highlight-overlay-layer" id="highlight-layer"></div>
-                        </div>
-                        <div id="no-document-placeholder" class="placeholder-content">
-                            <div class="placeholder-icon">📚</div>
-                            <p>Upload a print-ready PDF file to start proofreading</p>
-                        </div>
-                        <!-- Loader element -->
-                        <div id="viewer-loader" class="loader-overlay hidden">
-                            <div class="spinner"></div>
-                            <p id="loader-status-text">Processing document...</p>
-                        </div>
-                    </div>
+            <!-- Reduced Winner History -->
+            <section class="winner-history-container">
+                <h2 class="winner-history-title">Winner History</h2>
+                <div class="winner-history-list" id="history-list">
+                    <!-- Populated dynamically via JS -->
                 </div>
             </section>
+        </main>
+    </div>
 
-            <!-- Right Panel (Issues & Grammar Corrections) -->
-            <aside class="issues-panel">
-                <div class="issues-card">
-                    <div class="issues-header">
-                        <h2>Proofreading Logs</h2>
-                        <button id="proofread-btn" class="btn btn-primary" disabled>
-                            <span>Run Check</span>
+    <!-- Settings Modal -->
+    <div class="modal-backdrop" id="settings-modal">
+        <div class="modal-card">
+            <div class="modal-header">
+                <h3>⚙️ Raffle Settings</h3>
+                <button class="btn-close-modal" id="btn-close-settings">&times;</button>
+            </div>
+            <div class="modal-body">
+                <!-- Presets -->
+                <div class="preset-section">
+                    <label class="input-label">Quick Pool Presets</label>
+                    <div class="preset-group">
+                        <button type="button" class="btn-preset" data-max="25">1 – 25</button>
+                        <button type="button" class="btn-preset" data-max="30">1 – 30</button>
+                        <button type="button" class="btn-preset active" data-max="50">1 – 50</button>
+                        <button type="button" class="btn-preset" data-max="100">1 – 100</button>
+                    </div>
+                </div>
+
+                <!-- Custom Range -->
+                <div class="range-group">
+                    <div class="form-group">
+                        <label class="input-label" for="input-min">Min Number</label>
+                        <input type="number" id="input-min" class="form-input" min="1" value="1">
+                    </div>
+                    <div class="form-group">
+                        <label class="input-label" for="input-max">Max Number</label>
+                        <input type="number" id="input-max" class="form-input" min="2" max="1000" value="50">
+                    </div>
+                </div>
+
+                <!-- Start New Raffle -->
+                <div style="background: rgba(245, 130, 32, 0.08); border: 1px dashed rgba(245, 130, 32, 0.4); border-radius: var(--radius-sm); padding: 0.95rem; margin-top: 0.5rem;">
+                    <div style="display: flex; align-items: center; justify-content: space-between; gap: 0.75rem;">
+                        <div>
+                            <div style="font-size: 0.85rem; font-weight: 700; color: var(--accent-orange);">Start a New Raffle</div>
+                            <div style="font-size: 0.75rem; color: var(--text-muted);">Clears drawn numbers and resets the pool.</div>
+                        </div>
+                        <button type="button" id="btn-start-new-raffle" class="btn-danger" style="white-space: nowrap; font-size: 0.85rem; padding: 0.55rem 1rem;">
+                            Reset & New Game
                         </button>
                     </div>
-
-                    <!-- Filter buttons -->
-                    <div class="issues-filters">
-                        <button class="filter-chip active" data-filter="all">All (<span id="count-all">0</span>)</button>
-                        <button class="filter-chip" data-filter="spelling">Spelling (<span id="count-spelling">0</span>)</button>
-                        <button class="filter-chip" data-filter="grammar">Grammar (<span id="count-grammar">0</span>)</button>
-                        <button class="filter-chip" data-filter="typography">Typography (<span id="count-typography">0</span>)</button>
-                    </div>
-
-                    <div class="issues-list" id="issues-list">
-                        <!-- Default state -->
-                        <div class="empty-issues-placeholder">
-                            <svg xmlns="http://www.w3.org/2000/svg" width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" class="feather-search"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
-                            <p>Select a page and click "Run Check" to scan for errors</p>
-                        </div>
-                    </div>
                 </div>
-            </aside>
-        </main>
-
-        <!-- Settings Modal -->
-        <div id="settings-modal" class="modal-overlay hidden">
-            <div class="modal-card">
-                <div class="modal-header">
-                    <h2>Configuration Settings</h2>
-                    <button class="close-btn" id="close-settings-btn">&times;</button>
-                </div>
-                <div class="modal-body">
-                    <div class="form-group">
-                        <label for="gemini-key-input">Google Gemini API Key</label>
-                        <input type="password" id="gemini-key-input" placeholder="AIzaSy...">
-                        <p class="help-text">Provided key is saved directly in your browser's local storage and used directly to interact with Gemini API. If empty, the proofreader will perform local print checks (smart quotes, dashes, double spaces, and character encoding issues) but skip advanced grammar/spelling analysis.</p>
-                    </div>
-                    
-                    <div class="form-group">
-                        <label>Print Validation Rule Set</label>
-                        <div class="checkbox-row">
-                            <input type="checkbox" id="check-quotes" checked>
-                            <label for="check-quotes">Smart Quote Warnings (Enforce curly quotes)</label>
-                        </div>
-                        <div class="checkbox-row">
-                            <input type="checkbox" id="check-dashes" checked>
-                            <label for="check-dashes">Numerical Range Dash Warnings (Enforce en-dash)</label>
-                        </div>
-                        <div class="checkbox-row">
-                            <input type="checkbox" id="check-spaces" checked>
-                            <label for="check-spaces">Double/Multiple Space Warnings</label>
-                        </div>
-                        <div class="checkbox-row">
-                            <input type="checkbox" id="check-corrupt" checked>
-                            <label for="check-corrupt">Font/Encoding Character Corruption Detection</label>
-                        </div>
-                    </div>
-                </div>
-                <div class="modal-footer">
-                    <button id="save-settings-btn" class="btn btn-primary">Save Changes</button>
-                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn-secondary" id="btn-cancel-settings">Cancel</button>
+                <button type="button" class="btn-pill" id="btn-save-settings">Save Changes</button>
+            </div>
         </div>
     </div>
-    <!-- Application Logic -->
-    <script src="/static/app.js"></script>
+
+    <!-- Confirmation Modal -->
+    <div class="modal-backdrop" id="confirm-modal">
+        <div class="modal-card" style="max-width: 420px;">
+            <div class="modal-header">
+                <h3>⚠️ Confirm Action</h3>
+            </div>
+            <div class="modal-body">
+                <p id="confirm-message" style="font-size: 0.95rem; line-height: 1.5; color: var(--text-secondary);"></p>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn-secondary" id="btn-cancel-confirm">Cancel</button>
+                <button type="button" class="btn-danger" id="btn-confirm-action">Yes, Proceed</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Scripts -->
+    <script src="audio_assets.js"></script>
+    <script src="sound.js"></script>
+    <script src="confetti.js"></script>
+    <script src="app.js"></script>
 </body>
 </html>

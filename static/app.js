@@ -1,622 +1,727 @@
-// State Management
-let apiKey = localStorage.getItem('lesmundur_gemini_key') || localStorage.getItem('scribo_gemini_key') || '';
-let activeDoc = null;
-let currentPageNum = 1;
-let currentLanguage = 'auto';
-let checkedPages = new Set(); // Set of page numbers checked
-let pageErrors = {};          // page_num -> Array of error objects
-let activeErrorIndex = null;  // currently selected error index on active page
-let currentFilter = 'all';
+/**
+ * Company Party Raffle - Core Controller & Game Logic
+ */
 
-// DOM Elements
-const dropZone = document.getElementById('drop-zone');
-const fileInput = document.getElementById('file-input');
-const docDetails = document.getElementById('doc-details');
-const docFilename = document.getElementById('doc-filename');
-const docPageCount = document.getElementById('doc-page-count');
-const thumbnailsList = document.getElementById('thumbnails-list');
-const pdfViewport = document.getElementById('pdf-viewport');
-const pdfWrapper = document.getElementById('pdf-wrapper');
-const pdfImage = document.getElementById('pdf-image');
-const highlightLayer = document.getElementById('highlight-layer');
-const noDocPlaceholder = document.getElementById('no-document-placeholder');
-const viewerLoader = document.getElementById('viewer-loader');
-const loaderStatusText = document.getElementById('loader-status-text');
-const prevPageBtn = document.getElementById('prev-page-btn');
-const nextPageBtn = document.getElementById('next-page-btn');
-const pageNumDisplay = document.getElementById('page-num-display');
-const proofreadBtn = document.getElementById('proofread-btn');
-const langSelect = document.getElementById('lang-select');
-const settingsBtn = document.getElementById('settings-btn');
-const settingsModal = document.getElementById('settings-modal');
-const closeSettingsBtn = document.getElementById('close-settings-btn');
-const saveSettingsBtn = document.getElementById('save-settings-btn');
-const geminiKeyInput = document.getElementById('gemini-key-input');
-const issuesList = document.getElementById('issues-list');
-
-// Rules checkboxes in Settings
-const checkQuotes = document.getElementById('check-quotes');
-const checkDashes = document.getElementById('check-dashes');
-const checkSpaces = document.getElementById('check-spaces');
-const checkCorrupt = document.getElementById('check-corrupt');
-
-// Set API key input on load
-geminiKeyInput.value = apiKey;
-
-// Initialize Rule Checkboxes from localStorage if saved
-const savedRules = JSON.parse(localStorage.getItem('lesmundur_rules') || localStorage.getItem('scribo_rules') || '{}');
-if (savedRules.checkQuotes !== undefined) checkQuotes.checked = savedRules.checkQuotes;
-if (savedRules.checkDashes !== undefined) checkDashes.checked = savedRules.checkDashes;
-if (savedRules.checkSpaces !== undefined) checkSpaces.checked = savedRules.checkSpaces;
-if (savedRules.checkCorrupt !== undefined) checkCorrupt.checked = savedRules.checkCorrupt;
-
-/* ---------------- Event Listeners ---------------- */
-
-// Drag & Drop
-dropZone.addEventListener('click', () => fileInput.click());
-fileInput.addEventListener('change', (e) => {
-    if (e.target.files.length > 0) {
-        uploadFile(e.target.files[0]);
-    }
-});
-
-dropZone.addEventListener('dragover', (e) => {
-    e.preventDefault();
-    dropZone.classList.add('dragover');
-});
-
-['dragleave', 'drop'].forEach(eventName => {
-    dropZone.addEventListener(eventName, (e) => {
-        e.preventDefault();
-        dropZone.classList.remove('dragover');
-    });
-});
-
-dropZone.addEventListener('drop', (e) => {
-    if (e.dataTransfer.files.length > 0) {
-        uploadFile(e.dataTransfer.files[0]);
-    }
-});
-
-// Navigation Controls
-prevPageBtn.addEventListener('click', () => {
-    if (currentPageNum > 1) displayPage(currentPageNum - 1);
-});
-
-nextPageBtn.addEventListener('click', () => {
-    if (currentPageNum < activeDoc.total_pages) displayPage(currentPageNum + 1);
-});
-
-// Run Check Button
-proofreadBtn.addEventListener('click', runProofreading);
-
-// Language Select
-langSelect.addEventListener('change', (e) => {
-    currentLanguage = e.target.value;
-});
-
-// Settings Modal Controls
-settingsBtn.addEventListener('click', () => {
-    geminiKeyInput.value = apiKey; // update input view
-    settingsModal.classList.remove('hidden');
-});
-
-closeSettingsBtn.addEventListener('click', () => {
-    settingsModal.classList.add('hidden');
-});
-
-settingsModal.addEventListener('click', (e) => {
-    if (e.target === settingsModal) settingsModal.classList.add('hidden');
-});
-
-saveSettingsBtn.addEventListener('click', () => {
-    apiKey = geminiKeyInput.value.trim();
-    localStorage.setItem('lesmundur_gemini_key', apiKey);
-    
-    // Save rules checkboxes
-    const rules = {
-        checkQuotes: checkQuotes.checked,
-        checkDashes: checkDashes.checked,
-        checkSpaces: checkSpaces.checked,
-        checkCorrupt: checkCorrupt.checked
-    };
-    localStorage.setItem('lesmundur_rules', JSON.stringify(rules));
-    
-    settingsModal.classList.add('hidden');
-    
-    // Toast notification
-    showToast("Settings saved successfully!");
-});
-
-// Filter Chips
-document.querySelectorAll('.filter-chip').forEach(chip => {
-    chip.addEventListener('click', (e) => {
-        document.querySelectorAll('.filter-chip').forEach(c => c.classList.remove('active'));
-        chip.classList.add('active');
-        currentFilter = chip.dataset.filter;
-        renderErrorCards();
-        renderHighlights();
-    });
-});
-
-// Keep coordinates in sync on image load and window resize
-pdfImage.addEventListener('load', () => {
-    renderHighlights();
-});
-
-window.addEventListener('resize', () => {
-    if (activeDoc) renderHighlights();
-});
-
-/* ---------------- Functions ---------------- */
-
-// Display Toast Message
-function showToast(message) {
-    const toast = document.createElement('div');
-    toast.className = 'toast-notification';
-    toast.innerText = message;
-    
-    // Style inline to avoid bloating CSS
-    Object.assign(toast.style, {
-        position: 'fixed',
-        bottom: '24px',
-        right: '24px',
-        backgroundColor: '#1e293b',
-        color: '#f8fafc',
-        border: '1px solid #6366f1',
-        padding: '12px 24px',
-        borderRadius: '8px',
-        boxShadow: '0 10px 15px -3px rgba(0,0,0,0.3)',
-        zIndex: '1000',
-        fontFamily: 'Outfit',
-        fontSize: '14px',
-        fontWeight: '500',
-        opacity: '0',
-        transform: 'translateY(10px)',
-        transition: 'opacity 0.3s ease, transform 0.3s ease'
-    });
-    
-    document.body.appendChild(toast);
-    
-    // Trigger animation
-    setTimeout(() => {
-        toast.style.opacity = '1';
-        toast.style.transform = 'translateY(0)';
-    }, 10);
-    
-    // Fade out and remove
-    setTimeout(() => {
-        toast.style.opacity = '0';
-        toast.style.transform = 'translateY(10px)';
-        setTimeout(() => toast.remove(), 300);
-    }, 3000);
-}
-
-// Upload PDF to Server
-async function uploadFile(file) {
-    showLoader("Uploading & parsing PDF...");
-    const formData = new FormData();
-    formData.append('file', file);
-    
-    try {
-        const response = await fetch('/api/upload', {
-            method: 'POST',
-            body: formData
-        });
+class RaffleApp {
+    constructor() {
+        this.STORAGE_KEY = 'company_raffle_state_v1';
         
-        if (!response.ok) {
-            const err = await response.json();
-            throw new Error(err.detail || "Failed to upload file.");
+        // Default configuration
+        this.minNumber = 1;
+        this.maxNumber = 50;
+        this.prizes = [];
+        this.excludedNumbers = new Set();
+        this.drawnWinners = []; // Array of { number, timestamp, prizeName, drawIndex }
+        this.availablePool = [];
+        this.currentWinner = null;
+        this.isDrawing = false;
+
+        this.init();
+    }
+
+    init() {
+        this.loadState();
+        this.bindElements();
+        this.bindEvents();
+        this.initChristmasDecorations();
+        this.updateUI();
+        this.updateAudioButtonState();
+    }
+
+    /* ==========================================================================
+       State Management & Storage
+       ========================================================================== */
+    loadState() {
+        try {
+            const raw = localStorage.getItem(this.STORAGE_KEY);
+            if (raw) {
+                const data = JSON.parse(raw);
+                this.minNumber = parseInt(data.minNumber, 10) || 1;
+                this.maxNumber = parseInt(data.maxNumber, 10) || 50;
+                this.prizes = Array.isArray(data.prizes) ? data.prizes : [];
+                this.excludedNumbers = new Set(Array.isArray(data.excludedNumbers) ? data.excludedNumbers : []);
+                this.drawnWinners = Array.isArray(data.drawnWinners) ? data.drawnWinners : [];
+                this.currentWinner = data.currentWinner || null;
+            }
+        } catch (e) {
+            console.error('Error loading raffle state:', e);
         }
-        
-        activeDoc = await response.json();
-        
-        // Reset states
-        currentPageNum = 1;
-        checkedPages.clear();
-        pageErrors = {};
-        activeErrorIndex = null;
-        currentFilter = 'all';
-        document.querySelectorAll('.filter-chip').forEach(c => {
-            if (c.dataset.filter === 'all') c.classList.add('active');
-            else c.classList.remove('active');
-        });
-        
-        // Update document info UI
-        docFilename.innerText = activeDoc.filename;
-        docPageCount.innerText = `${activeDoc.total_pages} page${activeDoc.total_pages > 1 ? 's' : ''}`;
-        
-        dropZone.classList.add('hidden');
-        docDetails.classList.remove('hidden');
-        proofreadBtn.disabled = false;
-        
-        // Generate thumbnails list
-        renderThumbnails();
-        
-        // Display first page
-        displayPage(1);
-        
-    } catch (e) {
-        console.error(e);
-        alert(e.message);
-    } finally {
-        hideLoader();
+        this.rebuildAvailablePool();
     }
-}
 
-// Render thumbnail previews on side-bar
-function renderThumbnails() {
-    thumbnailsList.innerHTML = '';
-    
-    activeDoc.pages.forEach(page => {
-        const item = document.createElement('div');
-        item.className = 'thumbnail-item';
-        item.dataset.page = page.page_num;
-        if (page.page_num === currentPageNum) item.classList.add('active');
-        
-        const img = document.createElement('img');
-        img.src = page.image_url;
-        img.loading = 'lazy';
-        
-        const label = document.createElement('span');
-        label.className = 'thumbnail-label';
-        label.innerText = page.page_num;
-        
-        const badge = document.createElement('span');
-        badge.className = 'thumbnail-badge none';
-        badge.id = `badge-page-${page.page_num}`;
-        
-        item.appendChild(img);
-        item.appendChild(label);
-        item.appendChild(badge);
-        
-        item.addEventListener('click', () => {
-            displayPage(page.page_num);
-        });
-        
-        thumbnailsList.appendChild(item);
-    });
-}
-
-// Update active states on page selection
-function displayPage(page_num) {
-    currentPageNum = page_num;
-    activeErrorIndex = null;
-    
-    // Update active thumb
-    document.querySelectorAll('.thumbnail-item').forEach(item => {
-        if (parseInt(item.dataset.page) === page_num) item.classList.add('active');
-        else item.classList.remove('active');
-    });
-    
-    // Update toolbar controls
-    pageNumDisplay.innerText = `Page ${page_num} / ${activeDoc.total_pages}`;
-    prevPageBtn.disabled = page_num === 1;
-    nextPageBtn.disabled = page_num === activeDoc.total_pages;
-    
-    // Show visual image wrapper
-    noDocPlaceholder.classList.add('hidden');
-    pdfWrapper.style.display = 'block';
-    
-    const pageMeta = activeDoc.pages[page_num - 1];
-    pdfImage.src = pageMeta.image_url;
-    
-    // Render logs & visual highlights
-    renderErrorCards();
-    renderHighlights();
-    
-    // Scroll viewport to top
-    pdfViewport.scrollTop = 0;
-    pdfViewport.scrollLeft = 0;
-}
-
-// Draw red visual annotations on top of the PDF canvas
-function renderHighlights() {
-    highlightLayer.innerHTML = '';
-    
-    const errors = pageErrors[currentPageNum] || [];
-    const pageMeta = activeDoc.pages[currentPageNum - 1];
-    
-    // Wait until image size is valid
-    if (pdfImage.clientWidth === 0 || pdfImage.clientHeight === 0) {
-        return;
+    saveState() {
+        try {
+            const data = {
+                minNumber: this.minNumber,
+                maxNumber: this.maxNumber,
+                prizes: this.prizes,
+                excludedNumbers: Array.from(this.excludedNumbers),
+                drawnWinners: this.drawnWinners,
+                currentWinner: this.currentWinner
+            };
+            localStorage.setItem(this.STORAGE_KEY, JSON.stringify(data));
+        } catch (e) {
+            console.error('Error saving raffle state:', e);
+        }
     }
-    
-    // Calculate page coordinate conversion scale
-    const scaleX = pdfImage.clientWidth / pageMeta.width;
-    const scaleY = pdfImage.clientHeight / pageMeta.height;
-    
-    errors.forEach((err, errIdx) => {
-        // Skip if filter does not match
-        if (currentFilter !== 'all' && err.error_type !== currentFilter) {
+
+    rebuildAvailablePool() {
+        const drawnSet = new Set(this.drawnWinners.map(w => w.number));
+        this.availablePool = [];
+        for (let i = this.minNumber; i <= this.maxNumber; i++) {
+            if (!drawnSet.has(i) && !this.excludedNumbers.has(i)) {
+                this.availablePool.push(i);
+            }
+        }
+    }
+
+    /* ==========================================================================
+       DOM Elements & Event Listeners
+       ========================================================================== */
+    bindElements() {
+        this.el = {
+            // Stats
+            statRemaining: document.getElementById('stat-remaining'),
+            statTotal: document.getElementById('stat-total'),
+            statDrawn: document.getElementById('stat-drawn'),
+            
+            // Stage
+            prizeBanner: document.getElementById('prize-banner'),
+            prizeTitle: document.getElementById('prize-title'),
+            rollerNumber: document.getElementById('roller-number'),
+            stageStatus: document.getElementById('stage-status'),
+            btnDraw: document.getElementById('btn-draw'),
+            
+            // Grid
+            numberGrid: document.getElementById('number-grid'),
+            
+            // History
+            historyList: document.getElementById('history-list'),
+            winnerCountBadge: document.getElementById('winner-count-badge'),
+            btnUndoDraw: document.getElementById('btn-undo-draw'),
+            btnExportWinners: document.getElementById('btn-export-winners'),
+
+            // Modals
+            settingsModal: document.getElementById('settings-modal'),
+            confirmModal: document.getElementById('confirm-modal'),
+            btnSettings: document.getElementById('btn-settings'),
+            btnCloseSettings: document.getElementById('btn-close-settings'),
+            btnSaveSettings: document.getElementById('btn-save-settings'),
+            btnCancelSettings: document.getElementById('btn-cancel-settings'),
+            inputMin: document.getElementById('input-min'),
+            inputMax: document.getElementById('input-max'),
+            inputPrizes: document.getElementById('input-prizes'),
+            presetButtons: document.querySelectorAll('.btn-preset'),
+            btnStartNewRaffle: document.getElementById('btn-start-new-raffle'),
+            
+            // Confirmation modal
+            btnConfirmAction: document.getElementById('btn-confirm-action'),
+            btnCancelConfirm: document.getElementById('btn-cancel-confirm'),
+            confirmMessage: document.getElementById('confirm-message'),
+
+            // Controls
+            btnMute: document.getElementById('btn-mute'),
+            btnFullscreen: document.getElementById('btn-fullscreen')
+        };
+    }
+
+    bindEvents() {
+        // Unlock Web Audio API on first user interaction
+        const unlockAudio = () => {
+            if (window.soundController) {
+                window.soundController.initContext();
+            }
+        };
+        document.addEventListener('click', unlockAudio, { once: true, passive: true });
+        document.addEventListener('keydown', unlockAudio, { once: true, passive: true });
+        document.addEventListener('touchstart', unlockAudio, { once: true, passive: true });
+
+        // Draw Winner Button
+        this.el.btnDraw.addEventListener('click', () => this.drawWinner());
+
+        // Keyboard Shortcuts
+        window.addEventListener('keydown', (e) => {
+            // Ignore if typing in an input
+            if (['INPUT', 'TEXTAREA'].includes(document.activeElement.tagName)) return;
+
+            if (e.code === 'Space' || e.key === 'Enter') {
+                e.preventDefault();
+                if (!this.isDrawing && !this.isModalOpen()) {
+                    this.drawWinner();
+                }
+            } else if (e.key === 'f' || e.key === 'F') {
+                this.toggleFullscreen();
+            } else if (e.key === 'm' || e.key === 'M') {
+                this.toggleMute();
+            } else if (e.key === 'Escape') {
+                this.closeAllModals();
+            }
+        });
+
+        // Audio Toggle
+        this.el.btnMute.addEventListener('click', () => this.toggleMute());
+
+        // Fullscreen Toggle
+        this.el.btnFullscreen.addEventListener('click', () => this.toggleFullscreen());
+
+        // History Actions (if present)
+        if (this.el.btnUndoDraw) this.el.btnUndoDraw.addEventListener('click', () => this.undoLastDraw());
+        if (this.el.btnExportWinners) this.el.btnExportWinners.addEventListener('click', () => this.exportWinners());
+
+        // Settings Modal
+        this.el.btnSettings.addEventListener('click', () => this.openSettingsModal());
+        this.el.btnCloseSettings.addEventListener('click', () => this.closeSettingsModal());
+        this.el.btnCancelSettings.addEventListener('click', () => this.closeSettingsModal());
+        this.el.btnSaveSettings.addEventListener('click', () => this.saveSettings());
+
+        // Settings Presets
+        this.el.presetButtons.forEach(btn => {
+            btn.addEventListener('click', () => {
+                const max = parseInt(btn.dataset.max, 10);
+                this.el.inputMin.value = 1;
+                this.el.inputMax.value = max;
+                this.updatePresetButtons(max);
+            });
+        });
+
+        // Start New Raffle
+        this.el.btnStartNewRaffle.addEventListener('click', () => {
+            this.promptConfirm(
+                'Are you sure you want to start a brand new raffle? This will clear all drawn winners and history.',
+                () => this.startNewRaffle()
+            );
+        });
+
+        // Backdrop click to close modals
+        [this.el.settingsModal, this.el.confirmModal].forEach(modal => {
+            modal.addEventListener('click', (e) => {
+                if (e.target === modal) this.closeAllModals();
+            });
+        });
+    }
+
+    /* ==========================================================================
+       Raffle Draw Animation & Core Logic
+       ========================================================================== */
+    drawWinner() {
+        if (this.isDrawing) return;
+
+        // Initialize sound context on user interaction
+        if (window.soundController) {
+            try {
+                window.soundController.initContext();
+            } catch (e) {
+                console.warn('Sound init error:', e);
+            }
+        }
+
+        if (this.availablePool.length === 0) {
+            this.showToast('All numbers have been drawn! Start a new raffle in ⚙️ Settings.');
             return;
         }
-        
-        if (!err.rects) return;
-        
-        err.rects.forEach(rect => {
-            const box = document.createElement('div');
-            box.className = `highlight-box ${err.severity}`;
-            if (errIdx === activeErrorIndex) {
-                box.classList.add('active');
+
+        if (window.soundController && window.soundController.isMuted) {
+            this.showToast('🔇 Sound is currently muted. Click 🔇 in the top right or press M to unmute.');
+        }
+
+        try {
+            this.isDrawing = true;
+            this.el.btnDraw.disabled = true;
+            if (this.el.btnUndoDraw) this.el.btnUndoDraw.disabled = true;
+
+            // Select winning number cryptographically
+            const randomIndex = this.getSecureRandomIndex(this.availablePool.length);
+            const winningNumber = this.availablePool[randomIndex];
+
+            // Suspense Animation setup
+            const duration = 3800; // 3.8 seconds total duration
+            const startTime = performance.now();
+            let lastTickTime = 0;
+            let tickInterval = 50; // starts fast (50ms)
+
+            // Start suspense crescendo snare drum roll
+            if (window.soundController) {
+                try {
+                    window.soundController.startDrumRoll(duration / 1000);
+                } catch (e) {
+                    console.warn('Drumroll error:', e);
+                }
             }
+
+            this.el.rollerNumber.classList.remove('winner');
+            this.el.rollerNumber.classList.add('rolling');
+            this.el.stageStatus.textContent = '🎅 Santa is picking a lucky number... 🎁✨';
+            this.el.stageStatus.classList.remove('winning');
+
+            // Animation frame loop
+            const animateRoll = (currentTime) => {
+                const elapsed = currentTime - startTime;
+                const progress = Math.min(elapsed / duration, 1);
+
+                // Easing function: cubic decelerate
+                // Progress goes from 0 to 1, speed decreases dramatically at the end
+                const easeOut = 1 - Math.pow(1 - progress, 3);
+                tickInterval = 40 + easeOut * 420; // decelerates from 40ms to ~460ms between ticks
+
+                // When interval elapses, pick a random teaser number to display
+                if (currentTime - lastTickTime >= tickInterval && progress < 1) {
+                    lastTickTime = currentTime;
+                    
+                    // Pick random number from pool to show teaser
+                    const teaserNum = this.availablePool[Math.floor(Math.random() * this.availablePool.length)];
+                    this.el.rollerNumber.textContent = teaserNum;
+
+                    // Play decelerating tick sound
+                    if (window.soundController) {
+                        try {
+                            const pitch = 1.2 - easeOut * 0.4;
+                            window.soundController.playTick(pitch);
+                        } catch (_) {}
+                    }
+                }
+
+                if (progress < 1) {
+                    requestAnimationFrame(animateRoll);
+                } else {
+                    // Suspense done! Clean up drumroll and reveal winner
+                    if (window.soundController) {
+                        try {
+                            window.soundController.stopDrumRoll();
+                        } catch (_) {}
+                    }
+                    this.finishDraw(winningNumber);
+                }
+            };
+
+            requestAnimationFrame(animateRoll);
+        } catch (err) {
+            console.error('Error during drawWinner:', err);
+            this.isDrawing = false;
+            this.el.btnDraw.disabled = false;
+        }
+    }
+
+    finishDraw(winnerNumber) {
+        try {
+            this.currentWinner = winnerNumber;
             
-            // Set position based on scales
-            box.style.left = `${rect.x0 * scaleX}px`;
-            box.style.top = `${rect.y0 * scaleY}px`;
-            box.style.width = `${(rect.x1 - rect.x0) * scaleX}px`;
-            box.style.height = `${(rect.y1 - rect.y0) * scaleY}px`;
-            
-            box.addEventListener('click', (e) => {
-                e.stopPropagation();
-                selectError(errIdx);
+            // Remove from available pool
+            const poolIndex = this.availablePool.indexOf(winnerNumber);
+            if (poolIndex > -1) {
+                this.availablePool.splice(poolIndex, 1);
+            }
+
+            // Determine prize name
+            const drawIndex = this.drawnWinners.length + 1;
+            const prizeName = this.prizes[drawIndex - 1] || `Prize Round #${drawIndex}`;
+
+            // Add to history
+            this.drawnWinners.unshift({
+                number: winnerNumber,
+                timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' }),
+                prizeName: prizeName,
+                drawIndex: drawIndex
             });
-            
-            highlightLayer.appendChild(box);
-        });
-    });
-}
 
-// Select an error, highlighting it visually and in the card stack
-function selectError(index) {
-    activeErrorIndex = index;
-    renderHighlights();
-    
-    // Find matching card and scroll it into view
-    const cards = document.querySelectorAll('.issue-item');
-    cards.forEach(card => {
-        if (parseInt(card.dataset.index) === index) {
-            card.classList.add('active');
-            card.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-        } else {
-            card.classList.remove('active');
-        }
-    });
-}
+            // Visual Reveal
+            this.el.rollerNumber.classList.remove('rolling');
+            this.el.rollerNumber.classList.add('winner');
+            this.el.rollerNumber.textContent = winnerNumber;
 
-// Execute spelling/grammar checks via API backend
-async function runProofreading() {
-    if (!activeDoc) return;
-    
-    const promptKey = apiKey || ''; // use browser key if local backend key is missing
-    showLoader("Checking spelling & grammar...");
-    
-    try {
-        const response = await fetch(`/api/document/${activeDoc.id}/page/${currentPageNum}/proofread`, {
-            method: 'POST',
-            headers: {
-                'Content-Type': 'application/json'
-            },
-            body: JSON.stringify({
-                language: currentLanguage,
-                gemini_key: promptKey
-            })
-        });
-        
-        if (!response.ok) {
-            const err = await response.json();
-            throw new Error(err.detail || "Proofread request failed.");
-        }
-        
-        const data = await response.json();
-        
-        // Save errors for the page
-        // Filter out errors that are disabled in settings
-        let filteredErrors = data.errors || [];
-        
-        // Apply filter logic based on local rule configurations
-        const rules = {
-            checkQuotes: checkQuotes.checked,
-            checkDashes: checkDashes.checked,
-            checkSpaces: checkSpaces.checked,
-            checkCorrupt: checkCorrupt.checked
-        };
-        
-        filteredErrors = filteredErrors.filter(err => {
-            if (err.source === 'local') {
-                if (err.explanation.includes("smart quotes") && !rules.checkQuotes) return false;
-                if (err.explanation.includes("numerical range") && !rules.checkDashes) return false;
-                if (err.explanation.includes("Multiple consecutive spaces") && !rules.checkSpaces) return false;
-                if (err.explanation.includes("Encoding corruption") && !rules.checkCorrupt) return false;
+            this.el.stageStatus.innerHTML = `🎄 WINNER: <strong style="color: var(--accent-orange); margin-left: 4px;">#${winnerNumber}</strong>! 🎁🎅`;
+            this.el.stageStatus.classList.add('winning');
+
+            // Play celebration confetti sound (cannon blast, paper flutter & fanfare) and fire confetti cannons
+            if (window.soundController) {
+                try {
+                    window.soundController.playConfettiSound();
+                } catch (e) {
+                    console.warn('Sound error:', e);
+                }
             }
-            return true;
-        });
-        
-        pageErrors[currentPageNum] = filteredErrors;
-        checkedPages.add(currentPageNum);
-        
-        // Show status message if any (like warning that Gemini was skipped)
-        if (data.message && !data.gemini_checked) {
-            showToast(data.message);
+            if (window.confettiCannon) {
+                try {
+                    window.confettiCannon.fireCelebration();
+                } catch (e) {
+                    console.warn('Confetti error:', e);
+                }
+            }
+
+            this.saveState();
+            this.updateUI();
+        } catch (err) {
+            console.error('Error in finishDraw:', err);
+        } finally {
+            this.isDrawing = false;
+            this.el.btnDraw.disabled = this.availablePool.length === 0;
+            if (this.el.btnUndoDraw) this.el.btnUndoDraw.disabled = false;
+        }
+    }
+
+    getSecureRandomIndex(max) {
+        if (window.crypto && window.crypto.getRandomValues) {
+            const array = new Uint32Array(1);
+            window.crypto.getRandomValues(array);
+            return array[0] % max;
+        }
+        return Math.floor(Math.random() * max);
+    }
+
+    /* ==========================================================================
+       UI Updates & History List
+       ========================================================================== */
+    updateUI() {
+        const remaining = this.availablePool.length;
+
+        // Button state
+        if (remaining === 0) {
+            this.el.btnDraw.disabled = true;
+            this.el.stageStatus.textContent = '🏆 All numbers have been drawn!';
+        } else if (!this.isDrawing) {
+            this.el.btnDraw.disabled = false;
+        }
+
+        if (this.el.numberGrid) {
+            this.renderNumberGrid();
+        }
+        this.renderHistoryList();
+    }
+
+    renderNumberGrid() {
+        if (!this.el.numberGrid) return;
+        this.el.numberGrid.innerHTML = '';
+        const drawnMap = new Map();
+        this.drawnWinners.forEach(w => drawnMap.set(w.number, w.drawIndex));
+
+        for (let num = this.minNumber; num <= this.maxNumber; num++) {
+            const tile = document.createElement('div');
+            tile.className = 'num-tile';
+            tile.textContent = num;
+            tile.dataset.number = num;
+
+            if (this.currentWinner === num) {
+                tile.classList.add('winner-active');
+            } else if (drawnMap.has(num)) {
+                tile.classList.add('drawn');
+                tile.title = `Drawn #${drawnMap.get(num)}`;
+            } else if (this.excludedNumbers.has(num)) {
+                tile.classList.add('excluded');
+                tile.title = 'Excluded from raffle (click to restore)';
+            } else {
+                tile.title = 'Available (click to exclude/include)';
+            }
+
+            tile.addEventListener('click', () => {
+                if (this.isDrawing || drawnMap.has(num)) return;
+                this.toggleExcludeNumber(num);
+            });
+
+            this.el.numberGrid.appendChild(tile);
+        }
+    }
+
+    toggleExcludeNumber(num) {
+        if (this.excludedNumbers.has(num)) {
+            this.excludedNumbers.delete(num);
+            this.showToast(`Number ${num} added back to raffle.`);
         } else {
-            showToast(`Page ${currentPageNum} proofread successfully!`);
+            this.excludedNumbers.add(num);
+            this.showToast(`Number ${num} excluded from raffle.`);
         }
-        
-        // Update thumbnail count badge
-        updateThumbnailBadge(currentPageNum);
-        
-        // Update views
-        renderErrorCards();
-        renderHighlights();
-        
-    } catch (e) {
-        console.error(e);
-        alert(e.message);
-    } finally {
-        hideLoader();
+        this.rebuildAvailablePool();
+        this.saveState();
+        this.updateUI();
     }
-}
 
-// Update error badges on thumbnails sidebar
-function updateThumbnailBadge(page_num) {
-    const badge = document.getElementById(`badge-page-${page_num}`);
-    if (!badge) return;
-    
-    const errors = pageErrors[page_num] || [];
-    if (errors.length > 0) {
-        badge.innerText = errors.length;
-        badge.className = 'thumbnail-badge';
+    renderHistoryList() {
+        if (!this.el.historyList) return;
+        this.el.historyList.innerHTML = '';
+
+        if (this.el.btnUndoDraw) {
+            this.el.btnUndoDraw.disabled = this.drawnWinners.length === 0 || this.isDrawing;
+        }
+
+        if (this.drawnWinners.length === 0) {
+            this.el.historyList.innerHTML = `
+                <span class="history-empty-text">No numbers drawn yet</span>
+            `;
+            return;
+        }
+
+        // Render the winning numbers directly under "Winner History"
+        this.drawnWinners.forEach(winner => {
+            const badge = document.createElement('div');
+            badge.className = 'winner-num-badge';
+            badge.textContent = winner.number;
+            badge.title = `Drawn #${winner.drawIndex}`;
+            this.el.historyList.appendChild(badge);
+        });
+    }
+
+    undoLastDraw() {
+        if (this.drawnWinners.length === 0 || this.isDrawing) return;
+
+        const lastWinner = this.drawnWinners.shift(); // Remove the most recent winner
+        this.showToast(`Undid draw for Number ${lastWinner.number}.`);
+
+        // If it was the current winner on stage, reset or show the previous one
+        if (this.currentWinner === lastWinner.number) {
+            this.currentWinner = this.drawnWinners.length > 0 ? this.drawnWinners[0].number : null;
+            if (this.currentWinner !== null) {
+                this.el.rollerNumber.textContent = this.currentWinner;
+            } else {
+                this.el.rollerNumber.textContent = '??';
+                this.el.rollerNumber.classList.remove('winner');
+                this.el.stageStatus.textContent = 'Ready for the next draw!';
+                this.el.stageStatus.classList.remove('winning');
+            }
+        }
+
+        this.rebuildAvailablePool();
+        this.saveState();
+        this.updateUI();
+    }
+
+    exportWinners() {
+        if (this.drawnWinners.length === 0) {
+            this.showToast('No winners to export yet.');
+            return;
+        }
+
+        // Generate CSV text
+        let csvContent = 'Draw Order,Number,Prize,Time\n';
+        // reverse to list 1st winner first
+        const sorted = [...this.drawnWinners].reverse();
+        sorted.forEach(w => {
+            csvContent += `"${w.drawIndex}","${w.number}","${w.prizeName}","${w.timestamp}"\n`;
+        });
+
+        // Copy to clipboard
+        navigator.clipboard.writeText(csvContent).then(() => {
+            this.showToast('📋 Winners copied to clipboard as CSV!');
+        }).catch(() => {
+            // Fallback download file
+            const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `raffle_winners_${new Date().toISOString().slice(0, 10)}.csv`;
+            a.click();
+            URL.revokeObjectURL(url);
+            this.showToast('💾 Winners CSV downloaded!');
+        });
+    }
+
+    /* ==========================================================================
+       Settings & New Raffle Setup
+       ========================================================================== */
+    openSettingsModal() {
+        this.el.inputMin.value = this.minNumber;
+        this.el.inputMax.value = this.maxNumber;
+        if (this.el.inputPrizes) this.el.inputPrizes.value = this.prizes.join('\n');
+        this.updatePresetButtons(this.maxNumber);
+        this.el.settingsModal.classList.add('open');
+    }
+
+    closeSettingsModal() {
+        this.el.settingsModal.classList.remove('open');
+    }
+
+    updatePresetButtons(activeMax) {
+        this.el.presetButtons.forEach(btn => {
+            const max = parseInt(btn.dataset.max, 10);
+            if (max === activeMax) {
+                btn.classList.add('active');
+            } else {
+                btn.classList.remove('active');
+            }
+        });
+    }
+
+    saveSettings() {
+        const min = parseInt(this.el.inputMin.value, 10) || 1;
+        const max = parseInt(this.el.inputMax.value, 10) || 50;
+
+        if (min >= max) {
+            alert('Minimum number must be smaller than maximum number!');
+            return;
+        }
+
+        this.minNumber = min;
+        this.maxNumber = max;
         
-        // Check if there is any critical issue, style color badge
-        const hasCritical = errors.some(e => e.severity === 'critical');
-        if (hasCritical) {
-            badge.style.backgroundColor = 'var(--color-critical)';
+        // Parse prizes if field exists
+        if (this.el.inputPrizes) {
+            this.prizes = this.el.inputPrizes.value
+                .split('\n')
+                .map(p => p.trim())
+                .filter(p => p.length > 0);
+        }
+
+        // Filter out excluded numbers outside new range
+        const validExcluded = new Set();
+        this.excludedNumbers.forEach(n => {
+            if (n >= this.minNumber && n <= this.maxNumber) validExcluded.add(n);
+        });
+        this.excludedNumbers = validExcluded;
+
+        this.rebuildAvailablePool();
+        this.saveState();
+        this.updateUI();
+        this.closeSettingsModal();
+        this.showToast('⚙️ Raffle settings saved.');
+    }
+
+    startNewRaffle() {
+        const min = parseInt(this.el.inputMin.value, 10) || 1;
+        const max = parseInt(this.el.inputMax.value, 10) || 50;
+
+        this.minNumber = min;
+        this.maxNumber = max;
+        if (this.el.inputPrizes) {
+            this.prizes = this.el.inputPrizes.value
+                .split('\n')
+                .map(p => p.trim())
+                .filter(p => p.length > 0);
+        }
+
+        this.drawnWinners = [];
+        this.excludedNumbers.clear();
+        this.currentWinner = null;
+
+        // Reset stage display
+        this.el.rollerNumber.textContent = '??';
+        this.el.rollerNumber.classList.remove('winner', 'rolling');
+        this.el.stageStatus.textContent = 'New raffle started! Ready to draw.';
+        this.el.stageStatus.classList.remove('winning');
+
+        if (window.confettiCannon) {
+            window.confettiCannon.clear();
+        }
+
+        this.rebuildAvailablePool();
+        this.saveState();
+        this.updateUI();
+        this.closeSettingsModal();
+        this.showToast(`🎉 New Raffle started (${min} to ${max})!`);
+    }
+
+    promptConfirm(message, onConfirm) {
+        this.el.confirmMessage.textContent = message;
+        this.el.confirmModal.classList.add('open');
+
+        const handleConfirm = () => {
+            this.el.confirmModal.classList.remove('open');
+            this.el.btnConfirmAction.removeEventListener('click', handleConfirm);
+            this.el.btnCancelConfirm.removeEventListener('click', handleCancel);
+            onConfirm();
+        };
+
+        const handleCancel = () => {
+            this.el.confirmModal.classList.remove('open');
+            this.el.btnConfirmAction.removeEventListener('click', handleConfirm);
+            this.el.btnCancelConfirm.removeEventListener('click', handleCancel);
+        };
+
+        this.el.btnConfirmAction.addEventListener('click', handleConfirm);
+        this.el.btnCancelConfirm.addEventListener('click', handleCancel);
+    }
+
+    closeAllModals() {
+        this.el.settingsModal.classList.remove('open');
+        this.el.confirmModal.classList.remove('open');
+    }
+
+    isModalOpen() {
+        return this.el.settingsModal.classList.contains('open') || this.el.confirmModal.classList.contains('open');
+    }
+
+    /* ==========================================================================
+       Controls & Helpers
+       ========================================================================== */
+    toggleMute() {
+        if (!window.soundController) return;
+        const muted = window.soundController.toggleMute();
+        this.updateAudioButtonState();
+        this.showToast(muted ? '🔇 Sound Muted' : '🔊 Sound Enabled');
+    }
+
+    updateAudioButtonState() {
+        if (!window.soundController) return;
+        const isMuted = window.soundController.isMuted;
+        this.el.btnMute.innerHTML = isMuted ? '🔇' : '🔊';
+        this.el.btnMute.title = isMuted ? 'Unmute sound (M)' : 'Mute sound (M)';
+        this.el.btnMute.classList.toggle('active', !isMuted);
+    }
+
+    toggleFullscreen() {
+        if (!document.fullscreenElement) {
+            document.documentElement.requestFullscreen().catch(() => {});
+            this.el.btnFullscreen.innerHTML = '⤓';
+            this.el.btnFullscreen.title = 'Exit Fullscreen (F)';
         } else {
-            badge.style.backgroundColor = 'var(--color-warning)';
+            if (document.exitFullscreen) {
+                document.exitFullscreen();
+            }
+            this.el.btnFullscreen.innerHTML = '⛶';
+            this.el.btnFullscreen.title = 'Fullscreen / Projector Mode (F)';
         }
-    } else {
-        badge.innerText = '';
-        badge.className = 'thumbnail-badge none';
     }
-}
 
-// Populate the right sidebar lists with error cards
-function renderErrorCards() {
-    issuesList.innerHTML = '';
-    
-    const errors = pageErrors[currentPageNum] || [];
-    const isChecked = checkedPages.has(currentPageNum);
-    
-    // Filter errors based on active chip
-    const filteredErrors = errors.filter(err => {
-        if (currentFilter === 'all') return true;
-        return err.error_type === currentFilter;
-    });
-    
-    // Update Badge Counter Numbers
-    let countAll = 0;
-    let countSpelling = 0;
-    let countGrammar = 0;
-    let countTypography = 0;
-    
-    errors.forEach(err => {
-        countAll++;
-        if (err.error_type === 'spelling') countSpelling++;
-        if (err.error_type === 'grammar') countGrammar++;
-        if (err.error_type === 'typography') countTypography++;
-    });
-    
-    document.getElementById('count-all').innerText = countAll;
-    document.getElementById('count-spelling').innerText = countSpelling;
-    document.getElementById('count-grammar').innerText = countGrammar;
-    document.getElementById('count-typography').innerText = countTypography;
-    
-    if (!isChecked) {
-        issuesList.innerHTML = `
-            <div class="empty-issues-placeholder">
-                <svg xmlns="http://www.w3.org/2000/svg" width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" class="feather-search"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
-                <p>Select a page and click "Run Check" to scan for errors</p>
-            </div>
-        `;
-        return;
-    }
-    
-    if (filteredErrors.length === 0) {
-        issuesList.innerHTML = `
-            <div class="empty-issues-placeholder">
-                <div class="placeholder-icon">✨</div>
-                <p>No issues found! This page is clean for the selected filters.</p>
-            </div>
-        `;
-        return;
-    }
-    
-    // Map over filtered list
-    filteredErrors.forEach((err, originalIndex) => {
-        // Find the index of this error in the original (unfiltered) list to reference it correctly
-        const actualIdx = errors.findIndex(e => e === err);
-        
-        const card = document.createElement('div');
-        card.className = `issue-item ${err.severity}`;
-        if (err.error_type === 'grammar' || err.error_type === 'style') card.classList.add('warning');
-        if (err.error_type === 'typography') card.classList.add('info');
-        
-        if (actualIdx === activeErrorIndex) {
-            card.classList.add('active');
+    initChristmasDecorations() {
+        const container = document.getElementById('christmas-decorations');
+        if (!container) return;
+
+        container.innerHTML = '';
+        const emojis = ['🎄', '🎅', '🎁', '❄️', '🔔', '🦌', '☃️', '⭐', '🧦', '✨', '🍪', '🕯️'];
+        const count = 26;
+
+        for (let i = 0; i < count; i++) {
+            const item = document.createElement('div');
+            item.className = 'xmas-item';
+            item.textContent = emojis[Math.floor(Math.random() * emojis.length)];
+
+            // Scatter randomly across the viewport
+            const x = (Math.random() * 95).toFixed(1);
+            const y = (Math.random() * 93).toFixed(1);
+            const size = (Math.random() * 1.5 + 1.2).toFixed(1);
+            const delay = -(Math.random() * 10).toFixed(1);
+            const duration = (Math.random() * 5 + 5).toFixed(1);
+            const opacity = (Math.random() * 0.28 + 0.22).toFixed(2);
+
+            item.style.left = `${x}vw`;
+            item.style.top = `${y}vh`;
+            item.style.fontSize = `${size}rem`;
+            item.style.opacity = `${opacity}`;
+            item.style.animationDelay = `${delay}s`;
+            item.style.animationDuration = `${duration}s`;
+
+            container.appendChild(item);
         }
-        card.dataset.index = actualIdx;
-        
-        card.innerHTML = `
-            <div class="issue-meta-row">
-                <span class="badge ${err.error_type}">${err.error_type}</span>
-                <span class="severity-label">${err.severity}</span>
-            </div>
-            <div class="issue-comparison">
-                <div class="original-phrase">${escapeHtml(err.original_text)}</div>
-                <div class="corrected-phrase">${escapeHtml(err.suggested_correction)}</div>
-            </div>
-            <div class="issue-explanation">
-                ${escapeHtml(err.explanation)}
-            </div>
-            <div class="issue-actions">
-                <button class="btn btn-secondary btn-sm ignore-btn">Ignore</button>
-                <button class="btn btn-primary btn-sm quickfix-btn">Quick Fix</button>
-            </div>
-        `;
-        
-        // Clicking card selects error and highlights it visually
-        card.addEventListener('click', () => {
-            selectError(actualIdx);
-        });
-        
-        // Card action event listeners
-        card.querySelector('.ignore-btn').addEventListener('click', (e) => {
-            e.stopPropagation();
-            ignoreError(actualIdx);
-        });
-        
-        card.querySelector('.quickfix-btn').addEventListener('click', (e) => {
-            e.stopPropagation();
-            applyQuickFix(err);
-        });
-        
-        issuesList.appendChild(card);
-    });
+    }
+
+    showToast(message) {
+        let container = document.querySelector('.toast-container');
+        if (!container) {
+            container = document.createElement('div');
+            container.className = 'toast-container';
+            document.body.appendChild(container);
+        }
+
+        const toast = document.createElement('div');
+        toast.className = 'toast';
+        toast.textContent = message;
+        container.appendChild(toast);
+
+        setTimeout(() => {
+            toast.style.opacity = '0';
+            toast.style.transition = 'opacity 0.3s ease';
+            setTimeout(() => toast.remove(), 300);
+        }, 2600);
+    }
 }
 
-// Ignore an error card
-function ignoreError(index) {
-    const errors = pageErrors[currentPageNum] || [];
-    errors.splice(index, 1);
-    pageErrors[currentPageNum] = errors;
-    
-    activeErrorIndex = null;
-    updateThumbnailBadge(currentPageNum);
-    renderErrorCards();
-    renderHighlights();
-    showToast("Error ignored.");
-}
-
-// Copy suggested correction to clipboard
-function applyQuickFix(err) {
-    navigator.clipboard.writeText(err.suggested_correction)
-        .then(() => {
-            showToast(`Copied correction to clipboard: "${err.suggested_correction}"`);
-        })
-        .catch(err => {
-            console.error('Could not copy text: ', err);
-        });
-}
-
-// HTML Escaping Utility
-function escapeHtml(text) {
-    if (!text) return '';
-    const map = {
-        '&': '&amp;',
-        '<': '&lt;',
-        '>': '&gt;',
-        '"': '&quot;',
-        "'": '&#039;'
-    };
-    return text.replace(/[&<>"']/g, function(m) { return map[m]; });
-}
-
-// Loader UI Display Helpers
-function showLoader(statusText) {
-    loaderStatusText.innerText = statusText;
-    viewerLoader.classList.remove('hidden');
-}
-
-function hideLoader() {
-    viewerLoader.classList.add('hidden');
-}
+// Initialize on DOM Ready
+document.addEventListener('DOMContentLoaded', () => {
+    window.raffleApp = new RaffleApp();
+});
